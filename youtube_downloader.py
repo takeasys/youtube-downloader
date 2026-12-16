@@ -15,6 +15,7 @@ LANGUAGE_STRINGS: dict[str, dict[str, str]] = {
         "app_title": "YouTube 影片下載器",
         "url_label": "YouTube 網址：",
         "save_label": "儲存位置：",
+        "cookies_label": "Cookies 檔案（選填）：",
         "browse_button": "瀏覽...",
         "paste_button": "貼上網址",
         "clear_button": "清除",
@@ -42,12 +43,15 @@ LANGUAGE_STRINGS: dict[str, dict[str, str]] = {
         "warning_missing_url_body": "請貼上有效的 YouTube 連結。",
         "error_invalid_folder_title": "無效的資料夾",
         "error_invalid_folder_body": "無法建立資料夾：{error}",
+        "error_invalid_cookies_title": "無效的 Cookies 檔案",
+        "error_invalid_cookies_body": "找不到 Cookies 檔案：{path}",
     },
     "en": {
         "language_name": "English",
         "app_title": "YouTube Video Downloader",
         "url_label": "YouTube URL:",
         "save_label": "Save To:",
+        "cookies_label": "Cookies file (optional):",
         "browse_button": "Browse...",
         "paste_button": "Paste URL",
         "clear_button": "Clear",
@@ -75,6 +79,8 @@ LANGUAGE_STRINGS: dict[str, dict[str, str]] = {
         "warning_missing_url_body": "Please paste a valid YouTube link.",
         "error_invalid_folder_title": "Invalid Folder",
         "error_invalid_folder_body": "Cannot create directory: {error}",
+        "error_invalid_cookies_title": "Invalid Cookies File",
+        "error_invalid_cookies_body": "Cookies file not found: {path}",
     },
 }
 
@@ -136,11 +142,12 @@ class YouTubeDownloader(tk.Tk):
 
     def __init__(self) -> None:
         super().__init__()
-        self.geometry("600x450")
+        self.geometry("600x530")
         self.resizable(False, False)
 
         self.url_var = tk.StringVar()
         self.output_dir_var = tk.StringVar(value=str(Path.home() / "Downloads"))
+        self.cookies_file_var = tk.StringVar()
         self.status_var = tk.StringVar()
 
         self.download_mode = tk.StringVar(value="video")  # "video" or "audio"
@@ -195,27 +202,35 @@ class YouTubeDownloader(tk.Tk):
         self.open_folder_button = ttk.Button(self, text="", width=12, command=self._open_directory)
         self.open_folder_button.grid(row=5, column=2, sticky="ew", **padding)
 
+        self.cookies_label = ttk.Label(self, text="")
+        self.cookies_label.grid(row=6, column=0, sticky="w", **padding)
+        ttk.Entry(self, textvariable=self.cookies_file_var, width=42).grid(
+            row=7, column=0, columnspan=2, sticky="ew", **padding
+        )
+        self.cookies_browse_button = ttk.Button(self, text="", width=12, command=self._select_cookies_file)
+        self.cookies_browse_button.grid(row=7, column=2, sticky="ew", **padding)
+
         self.download_mp4_button = ttk.Button(self, text="", width=12, command=lambda: self._handle_download("video"))
-        self.download_mp4_button.grid(row=6, column=1, sticky="ew", **padding)
+        self.download_mp4_button.grid(row=8, column=1, sticky="ew", **padding)
         self.download_mp3_button = ttk.Button(self, text="", width=12, command=lambda: self._handle_download("audio"))
-        self.download_mp3_button.grid(row=6, column=2, sticky="ew", **padding)
+        self.download_mp3_button.grid(row=8, column=2, sticky="ew", **padding)
 
         self.status_label = ttk.Label(self, text="")
-        self.status_label.grid(row=7, column=0, sticky="w", **padding)
-        ttk.Label(self, textvariable=self.status_var).grid(row=7, column=1, columnspan=2, sticky="w", **padding)
+        self.status_label.grid(row=9, column=0, sticky="w", **padding)
+        ttk.Label(self, textvariable=self.status_var).grid(row=9, column=1, columnspan=2, sticky="w", **padding)
         self.status_indicator = ttk.Label(self, text="")
-        self.status_indicator.grid(row=7, column=2, sticky="e", **padding)
+        self.status_indicator.grid(row=9, column=2, sticky="e", **padding)
 
         # Status log
         self.status_log_label = ttk.Label(self, text="")
-        self.status_log_label.grid(row=8, column=0, sticky="w", **padding)
+        self.status_log_label.grid(row=10, column=0, sticky="w", **padding)
         self.status_log = tk.Text(self, height=4, state="disabled", wrap="word", background="#222222", foreground="#00FF00")
-        self.status_log.grid(row=9, column=0, columnspan=3, sticky="ew", padx=12, pady=(0, 6))
+        self.status_log.grid(row=11, column=0, columnspan=3, sticky="ew", padx=12, pady=(0, 6))
 
         # Details log (hidden)
         self.log = tk.Text(self, height=8, state="disabled", wrap="word", background="#111111", foreground="#00FF00")
 
-        self.grid_rowconfigure(9, weight=1)
+        self.grid_rowconfigure(11, weight=1)
         self.grid_columnconfigure(1, weight=1)
         self.grid_columnconfigure(2, weight=1)
 
@@ -224,7 +239,9 @@ class YouTubeDownloader(tk.Tk):
         self.title(strings["app_title"])
         self.url_label.configure(text=strings["url_label"])
         self.save_label.configure(text=strings["save_label"])
+        self.cookies_label.configure(text=strings["cookies_label"])
         self.browse_button.configure(text=strings["browse_button"])
+        self.cookies_browse_button.configure(text=strings["browse_button"])
         self.paste_button.configure(text=strings["paste_button"])
         self.clear_button.configure(text=strings["clear_button"])
         self.open_folder_button.configure(text=strings["open_folder_button"])
@@ -283,6 +300,13 @@ class YouTubeDownloader(tk.Tk):
         if directory:
             self.output_dir_var.set(directory)
 
+    def _select_cookies_file(self) -> None:
+        filename = filedialog.askopenfilename(
+            filetypes=[("Text files", "*.txt"), ("All files", "*.*")]
+        )
+        if filename:
+            self.cookies_file_var.set(filename)
+
     def _open_directory(self) -> None:
         import subprocess
         import platform
@@ -306,6 +330,17 @@ class YouTubeDownloader(tk.Tk):
             )
             return
 
+        cookies_file = self.cookies_file_var.get().strip()
+        if cookies_file:
+            cookies_path = Path(cookies_file).expanduser()
+            if not cookies_path.is_file():
+                messagebox.showerror(
+                    self._text("error_invalid_cookies_title"),
+                    self._text("error_invalid_cookies_body", path=cookies_path),
+                )
+                return
+            cookies_file = str(cookies_path)
+
         output_dir = Path(self.output_dir_var.get()).expanduser()
         try:
             output_dir.mkdir(parents=True, exist_ok=True)
@@ -323,12 +358,12 @@ class YouTubeDownloader(tk.Tk):
 
         thread = threading.Thread(
             target=self._download_video,
-            args=(url, output_dir, mode),
+            args=(url, output_dir, mode, cookies_file),
             daemon=True,
         )
         thread.start()
 
-    def _download_video(self, url: str, output_dir: Path, mode: str) -> None:
+    def _download_video(self, url: str, output_dir: Path, mode: str, cookies_file: str) -> None:
         def progress_hook(data: dict[str, str]) -> None:
             if data.get("status") == "downloading":
                 percent = strip_ansi_codes(data.get("_percent_str", "0%")).strip()
@@ -380,6 +415,8 @@ class YouTubeDownloader(tk.Tk):
             }
 
         try:
+            if cookies_file:
+                ydl_opts["cookiefile"] = cookies_file
             ffmpeg_dir = bundled_ffmpeg_location()
             if ffmpeg_dir is not None:
                 ydl_opts["ffmpeg_location"] = ffmpeg_dir

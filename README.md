@@ -19,6 +19,18 @@ python youtube_downloader.py
 For audio conversion and MP4 processing when running from source, install
 FFmpeg separately and make `ffmpeg` and `ffprobe` available on `PATH`.
 
+## YouTube sign-in errors
+
+If YouTube asks you to sign in to confirm you are not a bot, you can optionally
+select a Netscape-format cookies text file using **Cookies file (optional)**.
+See the yt-dlp guidance on
+[exporting YouTube cookies](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies)
+for how to obtain one. Leave the field blank for downloads that do not need it.
+
+Cookies grant access to your account: keep the file private, never commit or
+share it, and delete it when no longer needed. yt-dlp may update the selected
+file. Authentication may not resolve every restriction or bot check.
+
 ## Build Windows Executable
 
 1. Open **Command Prompt** on a Windows machine.
