@@ -7,7 +7,10 @@ import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import logging
+import os
 import re
+from yt_dlp.postprocessor.common import PostProcessor
+from yt_dlp.utils import PostProcessingError
 
 LANGUAGE_STRINGS: dict[str, dict[str, str]] = {
     "zh": {
@@ -109,6 +112,27 @@ def bundled_ffmpeg_location() -> str | None:
     if not (ffmpeg_dir / "ffmpeg.exe").is_file() or not (ffmpeg_dir / "ffprobe.exe").is_file():
         raise FileNotFoundError("The bundled FFmpeg files are missing.")
     return str(ffmpeg_dir)
+
+
+class DownloadedSourceCleanupPP(PostProcessor):
+    """Remove downloaded source streams left behind after post-processing."""
+
+    def run(self, info):
+        final_path = os.path.normcase(os.path.abspath(info["filepath"]))
+        for requested_download in info.get("requested_downloads", []):
+            source_path = requested_download.get("filepath")
+            if not source_path:
+                continue
+            source_path = os.path.abspath(source_path)
+            if os.path.normcase(source_path) == final_path or not os.path.isfile(source_path):
+                continue
+            try:
+                os.remove(source_path)
+            except OSError as exc:
+                raise PostProcessingError(
+                    f"Unable to remove downloaded source file {source_path}: {exc}"
+                ) from exc
+        return [], info
 
 
 class UILogger:
@@ -421,6 +445,7 @@ class YouTubeDownloader(tk.Tk):
             if ffmpeg_dir is not None:
                 ydl_opts["ffmpeg_location"] = ffmpeg_dir
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                ydl.add_post_processor(DownloadedSourceCleanupPP(ydl), when="after_move")
                 ydl.download([url])
         except Exception as exc:
             self._async_update_status("status_failed")

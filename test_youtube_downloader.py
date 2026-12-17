@@ -1,8 +1,11 @@
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
-from youtube_downloader import YouTubeDownloader
+from yt_dlp.utils import PostProcessingError
+
+from youtube_downloader import DownloadedSourceCleanupPP, YouTubeDownloader
 
 
 class CookiesTests(unittest.TestCase):
@@ -19,9 +22,49 @@ class CookiesTests(unittest.TestCase):
                     options = downloader.call_args.args[0]
                     self.assertEqual(options.get("cookiefile"), cookies or None)
                     self.assertTrue(options["noplaylist"])
-                    downloader.return_value.__enter__.return_value.download.assert_called_once_with(
-                        ["https://example.com/video"]
+                    youtube_dl = downloader.return_value.__enter__.return_value
+                    youtube_dl.download.assert_called_once_with(["https://example.com/video"])
+                    youtube_dl.add_post_processor.assert_called_once()
+                    self.assertEqual(
+                        youtube_dl.add_post_processor.call_args.kwargs["when"],
+                        "after_move",
                     )
+
+    def test_cleanup_removes_downloaded_sources_but_preserves_final_output(self):
+        with TemporaryDirectory() as directory:
+            final_file = Path(directory) / "video.mp4"
+            source_file = Path(directory) / "video.f137.mp4"
+            unrelated_file = Path(directory) / "other.mp4"
+            final_file.touch()
+            source_file.touch()
+            unrelated_file.touch()
+
+            _, info = DownloadedSourceCleanupPP().run({
+                "filepath": str(final_file),
+                "requested_downloads": [
+                    {"filepath": str(source_file)},
+                    {"filepath": str(final_file)},
+                ],
+            })
+
+            self.assertTrue(final_file.is_file())
+            self.assertFalse(source_file.exists())
+            self.assertTrue(unrelated_file.is_file())
+            self.assertEqual(info["filepath"], str(final_file))
+
+    def test_cleanup_failure_is_reported_as_postprocessing_error(self):
+        with TemporaryDirectory() as directory:
+            final_file = Path(directory) / "video.mp4"
+            source_file = Path(directory) / "video.f137.mp4"
+            final_file.touch()
+            source_file.touch()
+
+            with patch("youtube_downloader.os.remove", side_effect=PermissionError("locked")):
+                with self.assertRaises(PostProcessingError):
+                    DownloadedSourceCleanupPP().run({
+                        "filepath": str(final_file),
+                        "requested_downloads": [{"filepath": str(source_file)}],
+                    })
 
     def test_missing_cookie_file_does_not_start_download(self):
         app = MagicMock()
